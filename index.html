@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shock Relations Calculator</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 20px;
+      line-height: 1.5;
+      background: #f9f9f9;
+    }
+    h1 {
+      text-align: center;
+    }
+    section {
+      background: #ffffff;
+      padding: 20px;
+      margin: 20px auto;
+      border-radius: 8px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      max-width: 700px;
+    }
+    .form-group {
+      margin-bottom: 10px;
+    }
+    label {
+      display: inline-block;
+      width: 160px;
+      font-weight: bold;
+    }
+    input {
+      width: 120px;
+      padding: 4px;
+    }
+    button {
+      padding: 6px 12px;
+      margin-top: 10px;
+    }
+    .results {
+      margin-top: 10px;
+      padding: 10px;
+      background: #eef7ff;
+      border: 1px solid #cde1f9;
+      border-radius: 6px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Normal &amp; Oblique Shock Calculator</h1>
+
+  <!-- Normal Shock Section -->
+  <section>
+    <h2>Normal Shock</h2>
+    <div class="form-group">
+      <label for="n-M1">Upstream Mach (M<sub>1</sub>):</label>
+      <input type="number" id="n-M1" value="2.0" step="0.01">
+    </div>
+    <div class="form-group">
+      <label for="n-gamma">Specific heat ratio (γ):</label>
+      <input type="number" id="n-gamma" value="1.4" step="0.01">
+    </div>
+    <button onclick="computeNormal()">Compute Normal Shock</button>
+    <div id="normal-results" class="results"></div>
+  </section>
+
+  <!-- Oblique Shock Section -->
+  <section>
+    <h2>Oblique Shock</h2>
+    <div class="form-group">
+      <label for="o-M1">Upstream Mach (M<sub>1</sub>):</label>
+      <input type="number" id="o-M1" value="2.0" step="0.01">
+    </div>
+    <div class="form-group">
+      <label for="o-gamma">Specific heat ratio (γ):</label>
+      <input type="number" id="o-gamma" value="1.4" step="0.01">
+    </div>
+    <div class="form-group">
+      <label for="o-theta">Deflection angle θ (degrees):</label>
+      <input type="number" id="o-theta" value="10.0" step="0.1">
+    </div>
+    <button onclick="computeOblique()">Compute Oblique Shock</button>
+    <div id="oblique-results" class="results"></div>
+  </section>
+
+  <script>
+    // Compute normal shock relations
+    function computeNormal() {
+      const M1 = parseFloat(document.getElementById('n-M1').value);
+      const gamma = parseFloat(document.getElementById('n-gamma').value);
+      if (isNaN(M1) || M1 <= 1 || isNaN(gamma) || gamma <= 1) {
+        document.getElementById('normal-results').innerHTML = 'Please enter valid values (M1 > 1, γ > 1).';
+        return;
+      }
+      // Downstream Mach number squared
+      const M2_sq = (1 + 0.5 * (gamma - 1) * M1 * M1) / (gamma * M1 * M1 - 0.5 * (gamma - 1));
+      const M2 = Math.sqrt(M2_sq);
+      // Pressure ratio p2/p1
+      const p2_p1 = 1 + (2 * gamma / (gamma + 1)) * (M1 * M1 - 1);
+      // Density ratio rho2/rho1
+      const rho2_rho1 = ((gamma + 1) * M1 * M1) / ((gamma - 1) * M1 * M1 + 2);
+      // Temperature ratio T2/T1
+      const T2_T1 = p2_p1 / rho2_rho1;
+      // Stagnation pressure ratio p02/p01
+      const p02_p01 = p2_p1 *
+        Math.pow((1 + 0.5 * (gamma - 1) * M2 * M2), gamma / (gamma - 1)) /
+        Math.pow((1 + 0.5 * (gamma - 1) * M1 * M1), gamma / (gamma - 1));
+      // Build result string
+      let res = '';
+      res += '<strong>Downstream Mach (M₂):</strong> ' + M2.toFixed(4) + '<br>';
+      res += '<strong>Pressure ratio (p₂/p₁):</strong> ' + p2_p1.toFixed(4) + '<br>';
+      res += '<strong>Density ratio (ρ₂/ρ₁):</strong> ' + rho2_rho1.toFixed(4) + '<br>';
+      res += '<strong>Temperature ratio (T₂/T₁):</strong> ' + T2_T1.toFixed(4) + '<br>';
+      res += '<strong>Stagnation pressure ratio (p₀₂/p₀₁):</strong> ' + p02_p01.toFixed(4);
+      document.getElementById('normal-results').innerHTML = res;
+    }
+
+    // Solve the Theta-Beta-Mach relation to find shock angle for oblique shock
+    function solveBeta(M1, gamma, thetaRad) {
+      // Mach angle (minimum shock angle)
+      const mu = Math.asin(1 / M1);
+      let betaBest = null;
+      let minDiff = Infinity;
+      // Search for beta between mu and 90 degrees (approx 1.5708 rad)
+      // Use a moderate step to balance performance and accuracy
+      const start = mu + 1e-4;
+      const end = Math.PI / 2 - 1e-4;
+      const steps = 4000;
+      const step = (end - start) / steps;
+      for (let i = 0; i <= steps; i++) {
+        const beta = start + i * step;
+        // Theta-Beta-Mach equation: tan(theta) - 2*cot(beta)*((M1^2 * sin^2 beta -1)/(M1^2*(gamma + cos(2*beta)) + 2))
+        const left = Math.tan(thetaRad);
+        const numerator = 2 * (1 / Math.tan(beta)) * (M1 * M1 * Math.pow(Math.sin(beta), 2) - 1);
+        const denom = M1 * M1 * (gamma + Math.cos(2 * beta)) + 2;
+        const right = numerator / denom;
+        const diff = Math.abs(left - right);
+        // Choose the beta with smallest difference
+        if (diff < minDiff) {
+          minDiff = diff;
+          betaBest = beta;
+        }
+      }
+      return betaBest;
+    }
+
+    // Compute oblique shock relations
+    function computeOblique() {
+      const M1 = parseFloat(document.getElementById('o-M1').value);
+      const gamma = parseFloat(document.getElementById('o-gamma').value);
+      const thetaDeg = parseFloat(document.getElementById('o-theta').value);
+      if (isNaN(M1) || M1 <= 1 || isNaN(gamma) || gamma <= 1 || isNaN(thetaDeg) || thetaDeg <= 0) {
+        document.getElementById('oblique-results').innerHTML = 'Please enter valid values (M1 > 1, γ > 1, θ > 0).';
+        return;
+      }
+      const theta = thetaDeg * Math.PI / 180;
+      // Compute shock angle beta using root finding
+      const beta = solveBeta(M1, gamma, theta);
+      if (!beta) {
+        document.getElementById('oblique-results').innerHTML = 'No valid shock solution for these inputs.';
+        return;
+      }
+      const betaDeg = beta * 180 / Math.PI;
+      const M1n = M1 * Math.sin(beta);
+      // Normal shock downstream Mach number
+      const M2n_sq = (1 + 0.5 * (gamma - 1) * M1n * M1n) / (gamma * M1n * M1n - 0.5 * (gamma - 1));
+      const M2n = Math.sqrt(M2n_sq);
+      // Overall downstream Mach number
+      const M2 = M2n / Math.sin(beta - theta);
+      // Pressure ratio across the shock
+      // Option 1: Use oblique shock formula directly
+      const p2_p1 = (2 * gamma * M1 * M1 * Math.pow(Math.sin(beta), 2) - (gamma - 1)) / (gamma + 1);
+      // Density ratio using normal shock relation with M1n
+      const rho2_rho1 = ((gamma + 1) * M1n * M1n) / ((gamma - 1) * M1n * M1n + 2);
+      // Temperature ratio
+      const T2_T1 = p2_p1 / rho2_rho1;
+      // Stagnation pressure ratio (using normal components)
+      const p02_p01 = p2_p1 *
+        Math.pow((1 + 0.5 * (gamma - 1) * M2n * M2n), gamma / (gamma - 1)) /
+        Math.pow((1 + 0.5 * (gamma - 1) * M1n * M1n), gamma / (gamma - 1));
+      // Build result string
+      let res = '';
+      res += '<strong>Shock angle (β):</strong> ' + betaDeg.toFixed(4) + '°<br>';
+      res += '<strong>Normal component M₁n:</strong> ' + M1n.toFixed(4) + '<br>';
+      res += '<strong>Downstream Mach (M₂):</strong> ' + M2.toFixed(4) + '<br>';
+      res += '<strong>Pressure ratio (p₂/p₁):</strong> ' + p2_p1.toFixed(4) + '<br>';
+      res += '<strong>Density ratio (ρ₂/ρ₁):</strong> ' + rho2_rho1.toFixed(4) + '<br>';
+      res += '<strong>Temperature ratio (T₂/T₁):</strong> ' + T2_T1.toFixed(4) + '<br>';
+      res += '<strong>Stagnation pressure ratio (p₀₂/p₀₁):</strong> ' + p02_p01.toFixed(4);
+      document.getElementById('oblique-results').innerHTML = res;
+    }
+  </script>
+</body>
+</html>
